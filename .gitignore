@@ -1,0 +1,5 @@
+data/
+output/boot_main.rds
+.Rhistory
+.RData
+.Rproj.user/
