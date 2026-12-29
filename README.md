@@ -28,7 +28,7 @@ registration needed. `R/01_build_data.R` downloads it automatically:
 - otherwise it downloads the official `play_by_play_<year>.rds` files into `data/raw/`
   (about 600 MB; one-time).
 
-An internet connection is needed the first time. Raw data are not included in this ZIP.
+An internet connection is needed the first time. Raw data are not included in this repository.
 
 ## 3. How to run
 
