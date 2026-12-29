@@ -1,86 +1,52 @@
-# Does Icing the Kicker Work? — BIOSTAT 681 Final Project
+# What Makes People Prefer a Chatbot Answer?
 
-Philip Stafie (STAFIE)
+DATASCI 507 final project by Philip Stafie.
 
-Estimates the average treatment effect on the treated (ATT) of icing the kicker
-(a defensive timeout immediately before an NFL field-goal attempt) on the
-probability the kick is made, using propensity scores and a doubly robust
-estimator. This code reproduces every number, table and figure in the final report.
+This project analyzes 33,000 human votes from [Chatbot Arena](https://huggingface.co/datasets/lmsys/chatbot_arena_conversations), where users compare two anonymous AI answers and pick the better one. It asks which features of an answer, such as its length, its formatting, or whether it refuses, are linked to winning the vote.
 
-## 1. Software
+## Setup
 
-- **R ≥ 4.3** (tested with R 4.3–4.5) with packages:
-  `data.table`, `MatchIt`, `sandwich`, `lmtest`, `ggplot2`, and optionally `nflreadr`.
-  `splines` ships with R.
-  ```r
-  install.packages(c("data.table", "MatchIt", "sandwich", "lmtest", "ggplot2", "nflreadr"))
-  ```
-- **Python 3 with matplotlib**: only for the DAG figure (Figure 1), which is a drawing,
-  not a computed result. The finished figure is already in `output/fig_dag.png`.
+1. **Python environment** (Ubuntu / WSL):
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+2. **Dataset access.** The dataset is gated. Create a free [Hugging Face](https://huggingface.co/join) account, open the [dataset page](https://huggingface.co/datasets/lmsys/chatbot_arena_conversations) and agree to the terms, then create a read token at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) and log in once:
+   ```bash
+   python -c "from huggingface_hub import login; login()"
+   ```
 
-## 2. Data access
+## How to run
 
-Public NFL play-by-play data from the nflverse project, seasons 2010–2025
-(<https://github.com/nflverse/nflverse-data/releases/tag/pbp>). Free; no account or
-registration needed. `R/01_build_data.R` downloads it automatically:
+Run the scripts in order from this folder:
 
-- if `nflreadr` is installed, it calls `nflreadr::load_pbp(2010:2025)`;
-- otherwise it downloads the official `play_by_play_<year>.rds` files into `data/raw/`
-  (about 600 MB; one-time).
+| Script | What it does | Output |
+| --- | --- | --- |
+| `01_load_data.py` | Loads the data and prints basic statistics | Printed summary |
+| `02_clean_data.py` | Removes toxicity-flagged, empty and tied battles; joins multi-turn answers | `data/clean.parquet`, `data/cleaning_summary.csv` |
+| `03_features.py` | Measures each answer: words, bullets, numbered lists, headers, bold, code blocks, refusals | `data/features.parquet`, `data/answers.parquet` |
+| `04_analysis.py` | Model win rates, length effect, head-to-head feature tests, same-model check, language split, logistic regression | `figures/*.png`, `results/*.csv` |
+| `05_prompt_type.py` | Sorts prompts into coding / math / writing / other and repeats the key tests within each type | `figures/fig6_prompt_type.png`, `results/prompt_type*.csv` |
+| `06_siyu_suggestions.py` | Joint logistic regression (style features + model strength) with 95% confidence intervals; checks whether the model ranking changes under style control. Added in response to proposal feedback from Siyu Xie. | `figures/fig7_style_effects_ci.png`, `figures/fig8_ranking_style_control.png`, `results/style_effects_with_ci.csv`, `results/ranking_style_control.csv`, `results/model_accuracy.csv` |
 
-An internet connection is needed the first time. Raw data are not included in this ZIP.
+## Repository structure
 
-## 3. How to run
-
-Set the working directory to this folder (the one containing `R/` and this README), then:
-
-**RStudio** (Session → Set Working Directory → Choose Directory):
-```r
-source("R/01_build_data.R")   # builds data/fg_analysis.rds         (~1–2 min)
-source("R/02_analysis.R")     # all estimates, tables and figures   (~5 min)
+```
+507/
+├── 01_load_data.py
+├── 02_clean_data.py
+├── 03_features.py
+├── 04_analysis.py
+├── 05_prompt_type.py
+├── 06_siyu_suggestions.py
+├── figures/         # report figures (created by 04_analysis.py)
+├── results/         # result tables as CSV (created by 04_analysis.py)
+├── requirements.txt
+├── README.md
+└── data/            # created by the scripts, not uploaded to GitHub
 ```
 
-**Command line** (macOS/Linux terminal or Windows PowerShell):
-```
-Rscript R/01_build_data.R
-Rscript R/02_analysis.R
-python3 R/dag_figure.py       # optional: redraws Figure 1
-```
+## Data
 
-Random seeds are fixed (681, 682, 683), so reruns give identical results. The number
-of bootstrap replicates can be changed with environment variables `B_MAIN`
-(default 500) and `B_SENS` (default 300).
-
-## 4. Files
-
-| File | What it does |
-|---|---|
-| `R/00_functions.R` | Confounder set X; propensity score; ATT estimators (odds weighting, outcome regression, doubly robust); kicker-cluster bootstrap; standardized mean differences; E-value |
-| `R/01_build_data.R` | Downloads the data; links each field goal to timeouts before it; builds treatment, outcome, covariates and the analytic samples |
-| `R/02_analysis.R` | Overlap, 1:3 and 1:1 propensity-score matching (MatchIt), balance, ATT estimates, results by distance, sensitivity analyses, E-value, figures |
-| `R/dag_figure.py` | Draws the DAG (Figure 1) |
-
-## 5. Where each report result comes from
-
-| Report item | Output file (in `output/`) | Script |
-|---|---|---|
-| Table 1, sample steps | `sample_flow.csv` | 02 |
-| Table 1, characteristics | `descriptives.csv` | 02 |
-| Table 2, all ATT estimates and 95% CIs | `att_results.csv` (columns `att_pts`, `lo_pts`, `hi_pts`) | 02 |
-| E-value (Section 4) | `evalue.csv` | 02 |
-| Overlap, effective sample size, largest weight, max SMD, kickers with >20 kicks | `analysis_log.txt` | 02 |
-| Missing-data counts (Appendix A) | printed by 01 | 01 |
-| Figure 1, DAG | `fig_dag.png` | `dag_figure.py` |
-| Figure 2, propensity-score overlap | `fig_overlap.png` | 02 |
-| Figure 3, covariate balance (Love plot) | `fig_love.png`, `balance_smd.csv` | 02 |
-| Figure 4, ATT by method | `fig_att.png` | 02 |
-| Figure 5, ATT by distance | `fig_by_distance.png` | 02 |
-
-## 6. Key definitions (`R/01_build_data.R`)
-
-- **Treatment (A), iced:** a defensive timeout between the previous play and the field-goal attempt.
-- **Outcome (Y), made:** `field_goal_result == "made"`; missed and blocked = 0.
-- **Timeouts before the kick:** recorded defensive timeouts remaining + 1 if iced (the recorded value is after the icing timeout, so it is post-treatment).
-- **Main sample:** the defense had ≥ 1 timeout before the kick, and a timeout had no clock value: the clock was already stopped (incomplete pass or spike, late-half out of bounds, penalty, offensive timeout or two-minute warning), the defense was leading, or ≤ 5 seconds remained in the half. 12,136 kicks, 694 iced.
-- **Kicker skill:** distance-adjusted makes above expectation on the kicker's earlier attempts only, divided by (earlier attempts + 20), which shrinks kickers with few attempts toward the league average.
-- **Missing data:** temperature and wind are not recorded indoors (set to 70°F and 0 with an indoor indicator); outdoor kicks missing weather get a separate indicator; missing surface is coded as not grass. No kicks are dropped.
+Zheng, L., et al. (2023). *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena.* NeurIPS 2023 Datasets and Benchmarks Track. Dataset: `lmsys/chatbot_arena_conversations` on Hugging Face. Some conversations contain offensive content; those flagged by the OpenAI moderation field are removed during cleaning.
